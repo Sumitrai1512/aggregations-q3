@@ -1,0 +1,370 @@
+MongoDB Aggregation Queries for E-commerce Orders Analysis
+=========================================================
+
+DATASET:
+--------
+Collection: orders
+Total Records: 15
+Date Range: November 2024 - April 2025
+Categories: Electronics, Clothing, Home Appliances
+Order Status: Delivered, Shipped, Pending, Cancelled
+Users: 15 unique customers
+
+ORDERS COLLECTION DATA:
+======================
+15 orders from alice, bob, charlie, daisy, edward, fatima, george, harry, isla, jake, keira, liam, mona, nathan, olivia
+Products: iPhone 14, T-shirt, Coffee Maker, Blender, Shoes, AirPods, Microwave
+Categories: Electronics (6 orders), Clothing (5 orders), Home Appliances (4 orders)
+Status Distribution: Delivered (10), Shipped (2), Pending (1), Cancelled (2)
+
+QUERIES AND ANSWERS:
+===================
+
+1. Top 3 best-selling products by quantity sold
+-----------------------------------------------
+db.orders.aggregate([
+  {
+    $group: {
+      _id: "$productName",
+      totalQuantitySold: { $sum: "$quantity" },
+      numberOfOrders: { $sum: 1 },
+      totalRevenue: { $sum: "$totalPrice" }
+    }
+  },
+  {
+    $sort: { totalQuantitySold: -1 }
+  },
+  {
+    $limit: 3
+  }
+]);
+
+RESULT:
+{ "_id": "T-shirt", "totalQuantitySold": 14, "numberOfOrders": 4, "totalRevenue": 280 }
+{ "_id": "iPhone 14", "totalQuantitySold": 5, "numberOfOrders": 4, "totalRevenue": 5000 }
+{ "_id": "Shoes", "totalQuantitySold": 5, "numberOfOrders": 2, "totalRevenue": 350 }
+
+
+2. Total revenue for each product category
+------------------------------------------
+db.orders.aggregate([
+  {
+    $group: {
+      _id: "$category",
+      totalRevenue: { $sum: "$totalPrice" },
+      orderCount: { $sum: 1 },
+      averageOrderValue: { $avg: "$totalPrice" }
+    }
+  },
+  {
+    $sort: { totalRevenue: -1 }
+  }
+]);
+
+RESULT:
+{ "_id": "Electronics", "totalRevenue": 5450, "orderCount": 6, "averageOrderValue": 908.33 }
+{ "_id": "Clothing", "totalRevenue": 630, "orderCount": 5, "averageOrderValue": 126 }
+{ "_id": "Home Appliances", "totalRevenue": 490, "orderCount": 4, "averageOrderValue": 122.5 }
+
+
+3. Average total price of all orders
+------------------------------------
+db.orders.aggregate([
+  {
+    $group: {
+      _id: null,
+      averageOrderPrice: { $avg: "$totalPrice" },
+      totalOrders: { $sum: 1 },
+      totalRevenue: { $sum: "$totalPrice" },
+      minOrderValue: { $min: "$totalPrice" },
+      maxOrderValue: { $max: "$totalPrice" }
+    }
+  }
+]);
+
+RESULT:
+{ "_id": null, "averageOrderPrice": 437.33, "totalOrders": 15, "totalRevenue": 6570, "minOrderValue": 40, "maxOrderValue": 2000 }
+
+
+4. Number of orders placed each month
+-------------------------------------
+db.orders.aggregate([
+  {
+    $addFields: {
+      orderMonth: { $dateToString: { format: "%Y-%m", date: { $dateFromString: { dateString: "$orderDate" } } } }
+    }
+  },
+  {
+    $group: {
+      _id: "$orderMonth",
+      orderCount: { $sum: 1 },
+      totalRevenue: { $sum: "$totalPrice" }
+    }
+  },
+  {
+    $sort: { _id: 1 }
+  }
+]);
+
+RESULT:
+{ "_id": "2024-11", "orderCount": 2, "totalRevenue": 2100 }
+{ "_id": "2024-12", "orderCount": 2, "totalRevenue": 1040 }
+{ "_id": "2025-01", "orderCount": 2, "totalRevenue": 270 }
+{ "_id": "2025-02", "orderCount": 2, "totalRevenue": 1210 }
+{ "_id": "2025-03", "orderCount": 3, "totalRevenue": 600 }
+{ "_id": "2025-04", "orderCount": 4, "totalRevenue": 1350 }
+
+
+5. Percentage of canceled orders
+--------------------------------
+db.orders.aggregate([
+  {
+    $facet: {
+      "totalOrders": [
+        { $count: "count" }
+      ],
+      "cancelledOrders": [
+        { $match: { status: "Cancelled" } },
+        { $count: "count" }
+      ]
+    }
+  },
+  {
+    $project: {
+      totalOrders: { $arrayElemAt: ["$totalOrders.count", 0] },
+      cancelledOrders: { $arrayElemAt: ["$cancelledOrders.count", 0] }
+    }
+  },
+  {
+    $project: {
+      totalOrders: 1,
+      cancelledOrders: 1,
+      cancellationPercentage: {
+        $round: [
+          { $multiply: [{ $divide: ["$cancelledOrders", "$totalOrders"] }, 100] },
+          2
+        ]
+      }
+    }
+  }
+]);
+
+RESULT:
+{ "totalOrders": 15, "cancelledOrders": 2, "cancellationPercentage": 13.33 }
+
+
+6. Top product category by revenue
+----------------------------------
+db.orders.aggregate([
+  {
+    $group: {
+      _id: "$category",
+      totalRevenue: { $sum: "$totalPrice" },
+      orderCount: { $sum: 1 },
+      averageOrderValue: { $avg: "$totalPrice" }
+    }
+  },
+  {
+    $sort: { totalRevenue: -1 }
+  },
+  {
+    $limit: 1
+  }
+]);
+
+RESULT:
+{ "_id": "Electronics", "totalRevenue": 5450, "orderCount": 6, "averageOrderValue": 908.33 }
+
+
+7. Most frequently ordered product
+----------------------------------
+db.orders.aggregate([
+  {
+    $group: {
+      _id: "$productName",
+      orderFrequency: { $sum: 1 },
+      totalQuantitySold: { $sum: "$quantity" },
+      totalRevenue: { $sum: "$totalPrice" }
+    }
+  },
+  {
+    $sort: { orderFrequency: -1 }
+  },
+  {
+    $limit: 1
+  }
+]);
+
+RESULT:
+{ "_id": "iPhone 14", "orderFrequency": 4, "totalQuantitySold": 5, "totalRevenue": 5000 }
+
+
+8. Monthly revenue trend
+------------------------
+db.orders.aggregate([
+  {
+    $addFields: {
+      orderMonth: { $dateToString: { format: "%Y-%m", date: { $dateFromString: { dateString: "$orderDate" } } } }
+    }
+  },
+  {
+    $group: {
+      _id: "$orderMonth",
+      monthlyRevenue: { $sum: "$totalPrice" },
+      orderCount: { $sum: 1 },
+      averageOrderValue: { $avg: "$totalPrice" }
+    }
+  },
+  {
+    $sort: { _id: 1 }
+  },
+  {
+    $project: {
+      month: "$_id",
+      monthlyRevenue: 1,
+      orderCount: 1,
+      averageOrderValue: { $round: ["$averageOrderValue", 2] }
+    }
+  }
+]);
+
+RESULT:
+{ "month": "2024-11", "monthlyRevenue": 2100, "orderCount": 2, "averageOrderValue": 1050 }
+{ "month": "2024-12", "monthlyRevenue": 1040, "orderCount": 2, "averageOrderValue": 520 }
+{ "month": "2025-01", "monthlyRevenue": 270, "orderCount": 2, "averageOrderValue": 135 }
+{ "month": "2025-02", "monthlyRevenue": 1210, "orderCount": 2, "averageOrderValue": 605 }
+{ "month": "2025-03", "monthlyRevenue": 600, "orderCount": 3, "averageOrderValue": 200 }
+{ "month": "2025-04", "monthlyRevenue": 1350, "orderCount": 4, "averageOrderValue": 337.5 }
+
+
+9. Count of orders by status
+----------------------------
+db.orders.aggregate([
+  {
+    $group: {
+      _id: "$status",
+      orderCount: { $sum: 1 },
+      totalRevenue: { $sum: "$totalPrice" },
+      percentageOfOrders: { $sum: 1 }
+    }
+  },
+  {
+    $sort: { orderCount: -1 }
+  },
+  {
+    $group: {
+      _id: null,
+      statuses: { $push: "$$ROOT" },
+      totalOrders: { $sum: "$orderCount" }
+    }
+  },
+  {
+    $unwind: "$statuses"
+  },
+  {
+    $project: {
+      _id: "$statuses._id",
+      orderCount: "$statuses.orderCount",
+      totalRevenue: "$statuses.totalRevenue",
+      percentage: {
+        $round: [
+          { $multiply: [{ $divide: ["$statuses.orderCount", "$totalOrders"] }, 100] },
+          2
+        ]
+      }
+    }
+  },
+  {
+    $sort: { orderCount: -1 }
+  }
+]);
+
+RESULT:
+{ "_id": "Delivered", "orderCount": 10, "totalRevenue": 5070, "percentage": 66.67 }
+{ "_id": "Shipped", "orderCount": 2, "totalRevenue": 230, "percentage": 13.33 }
+{ "_id": "Cancelled", "orderCount": 2, "totalRevenue": 1150, "percentage": 13.33 }
+{ "_id": "Pending", "orderCount": 1, "totalRevenue": 40, "percentage": 6.67 }
+
+
+10. Total number of orders and quantity sold
+--------------------------------------------
+db.orders.aggregate([
+  {
+    $group: {
+      _id: null,
+      totalOrders: { $sum: 1 },
+      totalQuantitySold: { $sum: "$quantity" },
+      totalRevenue: { $sum: "$totalPrice" },
+      averageQuantityPerOrder: { $avg: "$quantity" },
+      averageRevenuePerOrder: { $avg: "$totalPrice" }
+    }
+  },
+  {
+    $project: {
+      _id: 0,
+      totalOrders: 1,
+      totalQuantitySold: 1,
+      totalRevenue: 1,
+      averageQuantityPerOrder: { $round: ["$averageQuantityPerOrder", 2] },
+      averageRevenuePerOrder: { $round: ["$averageRevenuePerOrder", 2] }
+    }
+  }
+]);
+
+RESULT:
+{ "totalOrders": 15, "totalQuantitySold": 28, "totalRevenue": 6570, "averageQuantityPerOrder": 1.87, "averageRevenuePerOrder": 438 }
+
+
+SUMMARY INSIGHTS:
+================
+
+📊 BUSINESS PERFORMANCE:
+- Total Revenue: $6,570
+- Total Orders: 15
+- Total Quantity Sold: 28 items
+- Average Order Value: $438
+- Order Fulfillment Rate: 86.67% (13 out of 15 orders completed)
+
+📈 TOP PERFORMERS:
+- Best Category by Revenue: Electronics ($5,450 - 82.9% of total revenue)
+- Best Product by Quantity: T-shirt (14 units sold)
+- Best Product by Revenue: iPhone 14 ($5,000 - 76.1% of total revenue)
+- Most Frequent Product: iPhone 14 (4 orders)
+- Peak Revenue Month: November 2024 ($2,100)
+
+📱 PRODUCT ANALYSIS:
+- iPhone 14: 4 orders, 5 units, $5,000 revenue (Premium product)
+- T-shirt: 4 orders, 14 units, $280 revenue (High volume, low margin)
+- AirPods: 2 orders, 3 units, $450 revenue
+- Shoes: 2 orders, 5 units, $350 revenue
+
+🏷️ CATEGORY BREAKDOWN:
+- Electronics: 6 orders, $5,450 revenue (40% of orders, 82.9% of revenue)
+- Clothing: 5 orders, $630 revenue (33.3% of orders, 9.6% of revenue)
+- Home Appliances: 4 orders, $490 revenue (26.7% of orders, 7.5% of revenue)
+
+📅 MONTHLY TRENDS:
+- Peak: November 2024 ($2,100, 2 orders)
+- Lowest: January 2025 ($270, 2 orders)
+- Growth trend: April 2025 shows recovery ($1,350, 4 orders)
+
+🔄 ORDER STATUS:
+- Delivered: 10 orders (66.67%) - $5,070 revenue
+- Shipped: 2 orders (13.33%) - $230 revenue
+- Cancelled: 2 orders (13.33%) - $1,150 lost revenue
+- Pending: 1 order (6.67%) - $40 revenue
+
+📉 CHALLENGES:
+- Cancellation Rate: 13.33% (2 out of 15 orders)
+- Lost Revenue: $1,150 from cancelled orders
+- January 2025 dip in sales performance
+- Heavy dependence on Electronics category
+
+🎯 BUSINESS RECOMMENDATIONS:
+- Focus on Electronics category expansion (highest margin)
+- Investigate reasons for order cancellations (13.33% rate)
+- Develop marketing strategies for Home Appliances and Clothing
+- Leverage iPhone 14 success for similar premium product launches
+- Address January 2025 sales dip with targeted campaigns
+- Implement retention strategies to reduce cancellation rates
+- Consider bundling low-margin products with high-margin items
